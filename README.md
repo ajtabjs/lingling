@@ -95,6 +95,10 @@ it, copies the conversation into a new `Lingling handoff` session, and opens
 that session. Set `LINGLING_RESCUE_AUTO=0` to get the old confirmation dialog
 back.
 
+if a wall slips past the watcher, run `lingling handoff` in another terminal:
+it asks the running window to hand off the latest chat, or the session id you
+pass.
+
 the proof log sits in the data folder -- `%TEMP%\lingling-data\route.log`
 by default.
 
@@ -107,6 +111,7 @@ environment variable; defaults live in `lingling/settings.py`.
 lingling                 start a session
 lingling setup           set up or replace your Route64 profile
 lingling setup --reset   remove the old profile and run setup again
+lingling handoff         hand off the latest chat to a fresh session
 lingling update          install the newest lingling
 lingling uninstall       remove the profile and tunnel
 ```

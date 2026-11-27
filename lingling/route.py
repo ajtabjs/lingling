@@ -117,7 +117,6 @@ def _env(root, proxy_url):
         "LINGLING_RESCUE_WAIT": str(settings.RESCUE_WAIT),
         "LINGLING_RESCUE_POLL": str(settings.RESCUE_POLL),
         "LINGLING_RESCUE_CHECK": str(settings.RESCUE_CHECK),
-        "LINGLING_RESCUE_SEEN": str(settings.RESCUE_SEEN),
         "LINGLING_RESCUE_TRIES": str(settings.RESCUE_TRIES),
         "LINGLING_RESCUE_AUTO": settings.RESCUE_AUTO,
         "LINGLING_TOKENS_K": str(settings.TOKENS_K),

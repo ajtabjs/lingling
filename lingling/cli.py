@@ -4,6 +4,7 @@ import sys
 from . import (
     __version__,
     data_dir,
+    handoff,
     lock,
     profile,
     route,
@@ -18,6 +19,7 @@ HELP = f"""{settings.APP} -- OpenCode over local {settings.NETWORK} tunnels
     {settings.APP}                 start a session
     {settings.APP} setup           set up or replace your {settings.NETWORK} profile
     {settings.APP} setup --reset   remove the old profile and run setup again
+    {settings.APP} handoff         hand off the latest chat to a fresh session
     {settings.APP} update          install the newest {settings.APP}
     {settings.APP} uninstall       remove the profile and tunnel
 
@@ -88,6 +90,8 @@ def main(argv):
 
     if args and args[0] in ("setup", "--setup"):
         return _setup(args[1:])
+    if args and args[0] in ("handoff", "--handoff"):
+        return handoff.command(args[1:])
     if args and args[0] in ("update", "--update"):
         return update.update_command(args[1:])
     if args and args[0] in ("uninstall", "--uninstall"):

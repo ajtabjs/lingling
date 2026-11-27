@@ -24,7 +24,6 @@ const toastTime = Number(env.LINGLING_TOAST)
 const waitTime = Number(env.LINGLING_RESCUE_WAIT) * MS
 const summaryPoll = Number(env.LINGLING_RESCUE_POLL) * MS
 const summaryCheck = Number(env.LINGLING_RESCUE_CHECK) * MS
-const seenCap = Number(env.LINGLING_RESCUE_SEEN)
 const tries = Number(env.LINGLING_RESCUE_TRIES)
 const autoRescue = !["0", "false", "no", "off", "disable", "disabled"].includes(
   (env.LINGLING_RESCUE_AUTO || "1").trim().toLowerCase(),
@@ -114,6 +113,18 @@ function take(): Ask | null {
     } catch {
       // then gone
     }
+  }
+}
+
+function peek(): Ask | null {
+  if (!file || !existsSync(file)) return null
+
+  try {
+    const data = JSON.parse(readFileSync(file, "utf8"))
+    if (!data || typeof data.sessionID !== "string" || !data.sessionID) return null
+    return data
+  } catch {
+    return null
   }
 }
 
@@ -569,7 +580,7 @@ export default Plugin.define({
       draft.lastSeenAt = Date.now()
     })
 
-    const seen = new Set<string>()
+    const own = new Set<string>()
     let busy = false
 
     const toast = (message: string, variant: ToastVariant) => {
@@ -592,12 +603,8 @@ export default Plugin.define({
 
       if (!ask) return
 
-      if (seen.has(ask.sessionID)) return
-
-      if (seen.size > seenCap) seen.clear()
-      seen.add(ask.sessionID)
-
       busy = true
+      own.clear()
       let tempID = ""
       let nextID = ""
       const error = String(ask.error || "").trim()
@@ -637,7 +644,7 @@ export default Plugin.define({
         const model = userModel || lastModel(list)
 
         nextID = await createSession(context, name + " handoff", model)
-        seen.add(nextID)
+        own.add(nextID)
 
         try {
           await withTimeout(
@@ -672,7 +679,7 @@ export default Plugin.define({
 
         while (!summary) {
           tempID = await createSession(context, name + " summary", summaryModel)
-          seen.add(tempID)
+          own.add(tempID)
 
           try {
             await withTimeout(
@@ -737,12 +744,23 @@ export default Plugin.define({
       } catch (err) {
         const text = err instanceof Error ? err.message : String(err)
         toast("Rescue failed: " + text + ". Old chat is unchanged.", "error")
-        seen.delete(ask.sessionID)
 
         for (const id of [tempID, nextID]) {
           if (id) await removeSession(context, id)
         }
       } finally {
+        // a wall in a session this rescue just made is not a new wall
+        const left = peek()
+
+        if (left && own.has(left.sessionID)) {
+          try {
+            unlinkSync(file)
+          } catch {
+            // then leave it
+          }
+        }
+
+        own.clear()
         busy = false
       }
     }, poll)
