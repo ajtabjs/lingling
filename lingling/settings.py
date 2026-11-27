@@ -110,6 +110,19 @@ WIREGUARD_PATH = _text("LINGLING_WIREGUARD", "")
 WIREGUARD_NAMES = _tuple("LINGLING_WIREGUARD_NAMES", ("wireguard.exe", "wireguard"))
 WIREGUARD_DIR = _text("LINGLING_WIREGUARD_DIR", "WireGuard")
 WIREGUARD_EXE = _text("LINGLING_WIREGUARD_EXE", "wireguard.exe")
+INTERFACE = (
+    re.sub(r"[^A-Za-z0-9_=+.-]", "", _text("LINGLING_INTERFACE", SERVICE_NAME))[:15]
+    or "lingling"
+)
+WG_QUICK = _tool("LINGLING_WG_QUICK", "wg-quick")
+IP = _tool("LINGLING_IP", "ip")
+SUDO = _tool("LINGLING_SUDO", "sudo")
+SUDO_PROMPT = _text(
+    "LINGLING_SUDO_PROMPT", APP + " needs root for the tunnel: "
+)
+PYTHON = _text("LINGLING_PYTHON", shutil.which("python3") or "/usr/bin/python3")
+WG_READY = _num("LINGLING_WG_READY", 300.0)
+ASKPASS = _text("LINGLING_ASKPASS", shutil.which("zenity") or "")
 MANIFEST_URL = _text(
     "LINGLING_UPDATE_URL", "https://lingling-update.vercel.app/api/latest"
 )
@@ -153,6 +166,7 @@ RESCUE_POLL = _num("LINGLING_RESCUE_POLL", 0.5)
 RESCUE_CHECK = _num("LINGLING_RESCUE_CHECK", 5.0)
 RESCUE_SEEN = _num("LINGLING_RESCUE_SEEN", 64, int)
 RESCUE_TRIES = _num("LINGLING_RESCUE_TRIES", 4, int)
+RESCUE_AUTO = _text("LINGLING_RESCUE_AUTO", "1")
 WATCH_TIMEOUT = _num("LINGLING_WATCH_TIMEOUT", 1.0)
 WATCH_JOIN = _num("LINGLING_WATCH_JOIN", 2.0)
 LOCK_TIMEOUT = _num("LINGLING_LOCK_TIMEOUT", 5.0)

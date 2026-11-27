@@ -107,6 +107,7 @@ def _env(root, proxy_url):
             root.joinpath(*settings.OPENCODE_CONFIG_HOME)
         ),
         "OPENCODE_CONFIG_CONTENT": settings.OPENCODE_CONFIG_CONTENT,
+        "OPENCODE_DB": str(root.joinpath(*settings.OPENCODE_DB)),
         "LINGLING_SWITCH_FILE": str(Path(root).parent / settings.SWITCH_NAME),
         "LINGLING_NAME": settings.NAME,
         "LINGLING_TOAST": str(settings.TOAST_MS),
@@ -118,6 +119,7 @@ def _env(root, proxy_url):
         "LINGLING_RESCUE_CHECK": str(settings.RESCUE_CHECK),
         "LINGLING_RESCUE_SEEN": str(settings.RESCUE_SEEN),
         "LINGLING_RESCUE_TRIES": str(settings.RESCUE_TRIES),
+        "LINGLING_RESCUE_AUTO": settings.RESCUE_AUTO,
         "LINGLING_TOKENS_K": str(settings.TOKENS_K),
         "LINGLING_CLAIMED_SUFFIX": settings.CLAIMED_SUFFIX,
         "LINGLING_FAIL_EVENTS": ",".join(settings.FAIL_EVENTS),

@@ -13,6 +13,7 @@ from .pool import Pool
 
 PREFIX = settings.SERVICE_PREFIX
 NO_WINDOW = settings.NO_WINDOW
+POSIX = os.name == "posix"
 
 
 def _quote(text):
@@ -165,7 +166,28 @@ try {{
     )
 
 
+def _reject_hooks(text):
+    for raw in text.splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if line.startswith("[") or "=" not in line:
+            continue
+        key = line.split("=", 1)[0].strip().lower()
+        if key in ("preup", "postup", "predown", "postdown"):
+            raise RuntimeError("refusing a WireGuard config with " + key)
+
+
 def install(folder, config):
+    if POSIX:
+        for tool in (settings.WG_QUICK, settings.IP, settings.SUDO):
+            if not shutil.which(tool):
+                raise RuntimeError(
+                    "missing " + tool
+                    + " -- install wireguard-tools, iproute2 and sudo"
+                )
+
+        _reject_hooks(Path(config).read_text(encoding="ascii"))
+        return settings.INTERFACE
+
     if os.name != "nt":
         raise RuntimeError("WireGuard setup is Windows-only")
 
@@ -226,6 +248,8 @@ try {{
 
 
 def uninstall(service, folder):
+    if POSIX:
+        return
     if os.name != "nt":
         return
 
@@ -291,6 +315,9 @@ class Tunnel:
         self.log = str(self.folder / settings.TUNNEL_LOG)
 
     def start(self):
+        if POSIX:
+            return self._start_posix()
+
         data = read_json(self.status)
 
         if data.get("state") == "ready":
@@ -313,6 +340,28 @@ class Tunnel:
         raise RuntimeError("tunnel start timed out")
 
     def stop(self):
+        if POSIX:
+            # The guard notices the file within 250 ms and brings the
+            # interface down; the Windows service path is not involved.
+            try:
+                Path(self.stop_file).write_text(
+                    settings.STOP_TEXT, encoding="utf-8"
+                )
+            except OSError:
+                pass
+
+            deadline = time.time() + settings.TUNNEL_STOP_WAIT
+
+            while time.time() < deadline:
+                data = read_json(self.status)
+
+                if data.get("state") in ("stopped", "error"):
+                    return
+
+                time.sleep(settings.TUNNEL_POLL)
+
+            return
+
         data = read_json(self.status)
 
         if data.get("state") in ("stopped", "error"):
@@ -373,6 +422,145 @@ class Tunnel:
             raise RuntimeError("admin approval was canceled")
         if proc.returncode != 0:
             raise RuntimeError(text or "tunnel needs admin")
+
+    def _spawn_posix(self, args):
+        """Start the root guard, obtaining a password when needed.
+
+        Order: cached sudo credentials, then a GUI askpass helper, then a
+        terminal prompt when one is attached.
+        """
+        prompt = settings.SUDO_PROMPT
+
+        try:
+            check = subprocess.run(
+                [settings.SUDO, "-n", "-v"],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=5,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            check = None
+
+        if check is not None and check.returncode == 0:
+            return self._sudo_popen([settings.SUDO, "-n", "--", *args])
+
+        askpass = settings.ASKPASS
+        graphical = os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
+
+        if askpass and graphical:
+            helper = self.folder / "askpass.sh"
+            helper.write_text(
+                "#!/bin/sh\n"
+                f"exec {askpass} --password --title \"{prompt.strip()}\" "
+                "2>/dev/null\n",
+                encoding="utf-8",
+            )
+            helper.chmod(0o700)
+            env = dict(os.environ)
+            env["SUDO_ASKPASS"] = str(helper)
+
+            try:
+                return subprocess.Popen(
+                    [settings.SUDO, "-A", "-p", prompt, "--", *args],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    env=env,
+                ), None
+            except OSError:
+                pass
+            finally:
+                try:
+                    helper.unlink()
+                except OSError:
+                    pass
+
+        if sys.stdin.isatty() and sys.stderr.isatty():
+            return self._sudo_popen([settings.SUDO, "-p", prompt, "--", *args])
+
+        raise RuntimeError(
+            "sudo needs a password but there is no terminal. Run `sudo -v` "
+            "in your terminal before `lingling`, or set LINGLING_ASKPASS to a "
+            "password prompt (zenity is installed)."
+        )
+
+    @staticmethod
+    def _sudo_popen(argv):
+        try:
+            return subprocess.Popen(
+                argv,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            ), None
+        except OSError as exc:
+            raise RuntimeError("could not run sudo: " + str(exc)) from exc
+
+    def _start_posix(self):
+        data = read_json(self.status)
+
+        if data.get("state") == "ready":
+            self.stop()
+
+        self._clear()
+        payload = self.folder / (settings.TUNNEL_STATUS + ".payload")
+        rows = Pool(self.prefix).lanes
+        body = {
+            "config": Path(self.folder, settings.CONFIG_NAME).read_text(
+                encoding="ascii"
+            ),
+            "lanes": rows,
+        }
+
+        fd = os.open(payload, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as file:
+            json.dump(body, file)
+
+        args = [
+            settings.PYTHON, "-E", "-P", "-B",
+            str(Path(__file__).with_name("_linux_guard.py")),
+            str(os.getpid()),
+            str(payload),
+            self.status,
+            self.stop_file,
+            self.log,
+            settings.INTERFACE,
+        ]
+
+        proc, stdin = self._spawn_posix(args)
+
+        deadline = time.time() + settings.WG_READY
+
+        try:
+            while time.time() < deadline:
+                data = read_json(self.status)
+
+                if data.get("state") == "ready":
+                    return
+                if data.get("state") == "error":
+                    raise RuntimeError(data.get("note") or "tunnel failed")
+                if proc.poll() is not None:
+                    raise RuntimeError(
+                        data.get("note")
+                        or "sudo could not start the tunnel"
+                    )
+
+                time.sleep(settings.TUNNEL_POLL)
+
+            raise RuntimeError("tunnel start timed out")
+        except Exception:
+            try:
+                Path(self.stop_file).write_text(settings.STOP_TEXT, encoding="utf-8")
+                proc.wait(timeout=settings.TUNNEL_STOP_WAIT)
+            except Exception:
+                proc.terminate()
+            raise
+        finally:
+            try:
+                payload.unlink()
+            except OSError:
+                pass
 
 
 def service_state(service):

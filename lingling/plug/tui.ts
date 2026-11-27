@@ -26,6 +26,9 @@ const summaryPoll = Number(env.LINGLING_RESCUE_POLL) * MS
 const summaryCheck = Number(env.LINGLING_RESCUE_CHECK) * MS
 const seenCap = Number(env.LINGLING_RESCUE_SEEN)
 const tries = Number(env.LINGLING_RESCUE_TRIES)
+const autoRescue = !["0", "false", "no", "off", "disable", "disabled"].includes(
+  (env.LINGLING_RESCUE_AUTO || "1").trim().toLowerCase(),
+)
 const thousand = Number(env.LINGLING_TOKENS_K)
 const claimed = env.LINGLING_CLAIMED_SUFFIX || ""
 const freeSuffix = env.LINGLING_FREE_SUFFIX || ""
@@ -611,17 +614,25 @@ export default Plugin.define({
         const size = Number(ask.size) || 0
         const human = size ? Math.round(size / thousand) + "k" : ""
         const at = human ? " at " + human + " tokens" : ""
-        const go = await context.ui.dialog.confirm({
-          title: name + " rescue",
-          message:
-            "The free model stopped this session" + at + ". "
-            + "Open a fresh session with the full context? "
-            + "If that is rejected too, Lingling will summarize as a backup. "
-            + "The old chat stays unchanged.",
-          label: { confirm: "Continue", cancel: "Not now" },
-        })
+        if (autoRescue) {
+          toast(
+            "The free model stopped this session" + at
+            + ". Opening a fresh handoff automatically...",
+            "info",
+          )
+        } else {
+          const go = await context.ui.dialog.confirm({
+            title: name + " rescue",
+            message:
+              "The free model stopped this session" + at + ". "
+              + "Open a fresh session with the full context? "
+              + "If that is rejected too, Lingling will summarize as a backup. "
+              + "The old chat stays unchanged.",
+            label: { confirm: "Continue", cancel: "Not now" },
+          })
 
-        if (!go) return
+          if (!go) return
+        }
 
         const model = userModel || lastModel(list)
 
