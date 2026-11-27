@@ -4,17 +4,18 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lingling"
-version = "2.2.0"
-description = "OpenCode over local Route64 WireGuard tunnels."
+version = "2.2.0+linux.1"
+description = "OpenCode over local Route64 WireGuard tunnels (Linux port)."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "LicenseRef-Lingling"
 license-files = ["LICENSE"]
-keywords = ["opencode", "route64", "wireguard", "ipv6", "proxy"]
+keywords = ["opencode", "route64", "wireguard", "ipv6", "proxy", "linux"]
 classifiers = [
     "Environment :: Console",
     "Intended Audience :: Developers",
     "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
@@ -22,6 +23,10 @@ classifiers = [
     "Topic :: Internet :: Proxy Servers",
 ]
 dependencies = []
+
+[project.urls]
+Upstream = "https://github.com/huranth/lingling"
+"Linux port" = "https://github.com/ajtabjs/lingling"
 
 
 [project.scripts]

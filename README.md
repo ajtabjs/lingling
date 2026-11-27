@@ -1,4 +1,12 @@
-# Lingling
+# Lingling (Linux port)
+
+This is the Linux port of [huranth/lingling](https://github.com/huranth/lingling),
+published as a credited public fork with the upstream author's permission
+([issue #19](https://github.com/huranth/lingling/issues/19)). It keeps the
+Windows code paths and replaces the tunnel lifecycle on POSIX with a small root
+guard (`lingling/_linux_guard.py`) that runs `wg-quick` and adds the lane
+addresses. The Linux port lives at
+[ajtabjs/lingling](https://github.com/ajtabjs/lingling).
 
 OpenCode gives away good models for free. the catch is a daily limit -- it can
 follow an IP, a request size, or one session record. a new session sometimes
@@ -10,18 +18,28 @@ stops the session. OpenCode keeps the same local window the whole time.
 
 ## Needs
 
-- Windows
+- Linux (this port) or Windows (upstream)
 - a free [Route64](https://manager.route64.org) account
-- [WireGuard](https://www.wireguard.com/install/) -- setup installs it if missing
+- [WireGuard](https://www.wireguard.com/install/) -- on Linux install
+  `wireguard-tools`, `iproute2`, and `sudo`; on Windows setup installs it if
+  missing
 - `opencode` on your PATH
 - Python 3.11 or newer
 
 ## Install
 
+From this repository:
+
 ```bash
-pip install lingling
+git clone https://github.com/ajtabjs/lingling.git
+cd lingling
+pip install --user .
 lingling
 ```
+
+Use `pip install --user -e .` while developing the port. The published
+`pip install lingling` package is the Windows build and does not include the
+Linux guard.
 
 first launch runs setup.
 
@@ -47,8 +65,11 @@ shows separately, for example:
 2001:db8:1:300::/56
 ```
 
-setup installs a WireGuard service called `lingling`, asks for admin once, and
-starts the service only while Lingling is open. to replace the profile:
+on Windows, setup installs a WireGuard service called `lingling`, asks for admin
+once, and starts the service only while Lingling is open. on Linux it asks for
+`sudo` once per launch, brings up a transient `lingling` interface with
+`wg-quick`, adds the routed `/64`s as `/128` addresses, and removes the
+interface when Lingling exits. to replace the profile:
 
 ```bash
 lingling setup --reset
@@ -68,6 +89,11 @@ Lingling opens a fresh root session with the current chat context first. if
 that fresh session is rejected too, it falls back to a summary handoff. the old
 chat stays as a backup; the new session opens in the same folder with the model
 and effort you picked. spent lanes reset at `00:00 UTC`.
+
+The handoff is automatic: when the free model stops a session, Lingling stops
+it, copies the conversation into a new `Lingling handoff` session, and opens
+that session. Set `LINGLING_RESCUE_AUTO=0` to get the old confirmation dialog
+back.
 
 the proof log sits in the data folder -- `%TEMP%\lingling-data\route.log`
 by default.
