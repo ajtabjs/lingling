@@ -203,7 +203,8 @@ def _serve(port):
         raise RuntimeError(settings.TAILSCALE + " is not installed")
 
     target = "http://127.0.0.1:" + str(port)
-    error = _try_serve([binary, "serve", "--bg", target])
+    serve = [binary, "serve", "--bg", "--yes", target]
+    error = _try_serve(serve)
 
     if not error and _served(port):
         return
@@ -215,7 +216,7 @@ def _serve(port):
 
     if sudo:
         _prime(sudo)
-        after = _try_serve([sudo, binary, "serve", "--bg", target])
+        after = _try_serve([sudo, *serve])
 
         if not after and _served(port):
             return
