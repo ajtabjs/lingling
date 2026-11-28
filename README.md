@@ -99,6 +99,32 @@ if a wall slips past the watcher, run `lingling handoff` in another terminal:
 it asks the running window to hand off the latest chat, or the session id you
 pass.
 
+to open the same chat in a browser or the OpenCode app, run `lingling pair` in
+another terminal: the running window prints a one-time link. the link works in a
+browser or the app, expires in five minutes, and opens the chat the window has
+open.
+
+the private server listens on this machine only, so the printed address reaches
+this machine and nothing else. `lingling pair --tailscale` puts Tailscale Serve
+in front of the window's port and prints the
+`https://<machine>.<tailnet>.ts.net` link, which works from any device on your
+tailnet, on any network:
+
+```text
+lingling pair --tailscale
+```
+
+it runs `sudo -v` first so Serve can start, and it replaces the previous mapping
+on every run because the port is new each launch. for Cloudflare, a reverse
+proxy, or SSH forwarding, run the tunnel yourself and pass its address:
+
+```text
+lingling pair --url https://<tunnel-host>
+```
+
+there is no built-in public address: lingling runs OpenCode standalone, and
+`opencode pair --remote` pairs the background service, not this window.
+
 the proof log sits in the data folder -- `%TEMP%\lingling-data\route.log`
 by default.
 
@@ -112,6 +138,9 @@ lingling                 start a session
 lingling setup           set up or replace your Route64 profile
 lingling setup --reset   remove the old profile and run setup again
 lingling handoff         hand off the latest chat to a fresh session
+lingling pair            print a one-time link for another device
+lingling pair --tailscale  link on your tailnet, from any network
+lingling pair --url URL  print the link through a tunnel or proxy address
 lingling update          install the newest lingling
 lingling uninstall       remove the profile and tunnel
 ```

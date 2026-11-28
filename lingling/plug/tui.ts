@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, renameSync, unlinkSync } from "node:fs"
+import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs"
 import { Plugin } from "@opencode/plugin/tui"
 
 type Ask = {
@@ -18,6 +18,8 @@ type ToastVariant = "info" | "success" | "warning" | "error"
 const env = process.env
 const MS = 1000
 const file = env.LINGLING_RECOVER_FILE || ""
+const pairFile = env.LINGLING_PAIR_FILE || ""
+const pairResult = env.LINGLING_PAIR_RESULT || ""
 const name = env.LINGLING_NAME || "Lingling"
 const poll = Number(env.LINGLING_RECOVER_POLL) * MS
 const toastTime = Number(env.LINGLING_TOAST)
@@ -125,6 +127,56 @@ function peek(): Ask | null {
     return data
   } catch {
     return null
+  }
+}
+
+function pairAsk(): string {
+  if (!pairFile || !existsSync(pairFile)) return ""
+
+  try {
+    const data = JSON.parse(readFileSync(pairFile, "utf8"))
+    return String(data?.id || "")
+  } catch {
+    return ""
+  }
+}
+
+function pairReply(id: string, item: any): void {
+  if (pairResult) {
+    const tmp = pairResult + ".tmp"
+
+    try {
+      writeFileSync(tmp, JSON.stringify({ id, ...item }))
+      renameSync(tmp, pairResult)
+    } catch {
+      // then quiet
+    }
+  }
+
+  try {
+    unlinkSync(pairFile)
+  } catch {
+    // then gone
+  }
+}
+
+async function servePair(context: any): Promise<void> {
+  const id = pairAsk()
+
+  if (!id) return
+
+  try {
+    const info = await context.client.server.info()
+    const made = await context.client.server.pair()
+    const urls = Array.isArray(info?.urls) ? info.urls.map(String) : []
+
+    pairReply(id, {
+      urls,
+      code: String(made?.code || ""),
+      expires_in: Number(made?.expires_in) || 0,
+    })
+  } catch (error: any) {
+    pairReply(id, { error: String(error?.message || error || "pairing failed") })
   }
 }
 
@@ -612,6 +664,8 @@ export default Plugin.define({
     }
 
     const timer = setInterval(async () => {
+      await servePair(context)
+
       if (busy) return
 
       const ask = take()

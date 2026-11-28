@@ -114,6 +114,8 @@ def _env(root, proxy_url):
         "LINGLING_FREE_LIMIT": settings.FREE_LIMIT,
         "LINGLING_RECOVER_FILE": str(Path(root).parent / settings.RECOVER_NAME),
         "LINGLING_RECOVER_POLL": str(settings.RECOVER_POLL),
+        "LINGLING_PAIR_FILE": str(Path(root).parent / settings.PAIR_NAME),
+        "LINGLING_PAIR_RESULT": str(Path(root).parent / settings.PAIR_RESULT),
         "LINGLING_RESCUE_WAIT": str(settings.RESCUE_WAIT),
         "LINGLING_RESCUE_POLL": str(settings.RESCUE_POLL),
         "LINGLING_RESCUE_CHECK": str(settings.RESCUE_CHECK),
@@ -222,6 +224,8 @@ def run(folder, args, opencode):
             recover_file.with_name(recover_file.name + settings.CLAIMED_SUFFIX),
             reset_file,
             reset_file.with_name(reset_file.name + settings.HANDLED_SUFFIX),
+            Path(folder) / settings.PAIR_NAME,
+            Path(folder) / settings.PAIR_RESULT,
         )
 
         for item in stale:
