@@ -479,20 +479,45 @@ async function waitForSummary(context: any, sessionID: string): Promise<string> 
   throw new Error("summary timed out")
 }
 
-async function waitForFailure(
+// a wall lands in the transcript within a second or two; waiting for the
+// prompt itself to settle can sit on the full timeout while the session is
+// already dead, and every wall in the meantime goes unserved
+async function promptWithWatch(
   context: any,
   sessionID: string,
+  text: string,
   ms: number,
-): Promise<string> {
-  const start = Date.now()
+): Promise<any> {
+  let settled = false
+  const work = promptSession(context, sessionID, text)
 
-  while (Date.now() - start < ms) {
-    const failure = failureOf(await messagesOf(context, sessionID))
-    if (failure) return failure
-    await new Promise((resolve) => setTimeout(resolve, summaryPoll))
+  work.then(
+    () => { settled = true },
+    () => { settled = true },
+  )
+
+  const watch = (async () => {
+    const until = Date.now() + ms
+
+    while (!settled) {
+      if (Date.now() >= until) throw new Error("prompt timed out")
+
+      const failure = failureOf(await messagesOf(context, sessionID))
+      if (failure) throw new Error(failure)
+
+      await new Promise((resolve) => setTimeout(resolve, summaryCheck))
+    }
+
+    return new Promise<never>(() => {})
+  })()
+
+  watch.catch(() => {})
+
+  try {
+    return await Promise.race([work, watch])
+  } finally {
+    settled = true
   }
-
-  return ""
 }
 
 async function stopSession(context: any, sessionID: string): Promise<void> {
@@ -519,16 +544,6 @@ async function removeSession(context: any, sessionID: string): Promise<void> {
   } catch {
     // then keep
   }
-}
-
-function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
-  let timer: any
-
-  const limit = new Promise<T>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("summary timed out")), ms)
-  })
-
-  return Promise.race([work, limit]).finally(() => clearTimeout(timer))
 }
 
 function hasSummary(text: string): boolean {
@@ -647,12 +662,12 @@ export default Plugin.define({
         own.add(nextID)
 
         try {
-          await withTimeout(
-            promptSession(context, nextID, handoffPrompt(transcript)),
+          await promptWithWatch(
+            context,
+            nextID,
+            handoffPrompt(transcript),
             waitTime,
           )
-          const failure = await waitForFailure(context, nextID, summaryCheck)
-          if (failure) throw new Error(failure)
 
           toast("New session ready", "success")
 
@@ -682,15 +697,17 @@ export default Plugin.define({
           own.add(tempID)
 
           try {
-            await withTimeout(
-              promptSession(context, tempID, summaryPrompt(transcript, error)),
+            await promptWithWatch(
+              context,
+              tempID,
+              summaryPrompt(transcript, error),
               waitTime,
             )
 
             summary = await waitForSummary(context, tempID)
 
             if (!hasSummary(summary)) {
-              await withTimeout(promptSession(context, tempID, NUDGE), waitTime)
+              await promptWithWatch(context, tempID, NUDGE, waitTime)
               summary = await waitForSummary(context, tempID)
             }
 
@@ -719,10 +736,8 @@ export default Plugin.define({
           nextID = await createSession(context, name + " handoff", model)
 
           try {
-            await withTimeout(promptSession(context, nextID, summary), waitTime)
-            const failure = await waitForFailure(context, nextID, summaryCheck)
-            if (!failure) break
-            throw new Error(failure)
+            await promptWithWatch(context, nextID, summary, waitTime)
+            break
           } catch (err) {
             if (!isLimit(err) || handoffTries + 1 >= tries) throw err
 
