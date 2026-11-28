@@ -4,12 +4,13 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import data_dir, lock, settings
+from . import data_dir, lock, qr, settings
 
 LOOPBACK = ("localhost", "127.0.0.1", "::1", "[::1]")
 
@@ -18,13 +19,16 @@ HELP = f"""print a one-time link for another device
     {settings.APP} pair                link to the chat in the running window
     {settings.APP} pair --tailscale    serve the window's port on your tailnet
     {settings.APP} pair --url URL      use URL instead of the loopback address
+    {settings.APP} pair --qr           print a QR code for the link
+    {settings.APP} pair --no-qr        print only the link
 
 the {settings.APP} window creates the link on request. it opens once, expires
 after a few minutes, and shows the same session the window has open. the link
 works in a browser or the OpenCode app, but the server listens on this machine
 only. --tailscale puts Tailscale Serve in front of the port and prints the
 https link for your tailnet; --url does the same for a tunnel or proxy you run
-yourself.
+yourself. a QR code goes under the link on a terminal, so the OpenCode app can
+scan it; --no-qr leaves it out.
 """
 
 
@@ -322,6 +326,7 @@ def follow(folder):
 def _flags(args):
     url = ""
     tailscale = False
+    code = None
     rest = list(args)
 
     while rest:
@@ -342,12 +347,20 @@ def _flags(args):
             tailscale = True
             continue
 
+        if head == "--qr":
+            code = True
+            continue
+
+        if head == "--no-qr":
+            code = False
+            continue
+
         return None
 
     if url and tailscale:
         return None
 
-    return url, tailscale
+    return url, tailscale, code
 
 
 def command(args):
@@ -364,7 +377,7 @@ def command(args):
         )
         return 1
 
-    base, tailscale = flags
+    base, tailscale, code = flags
     folder = data_dir()
     other = lock.claim(folder)
 
@@ -425,6 +438,15 @@ def command(args):
     print(settings.APP + ": open this link on the device you want to pair:")
     for link in links:
         print("  " + link)
+
+    if code is not False and (code or sys.stdout.isatty()):
+        try:
+            print()
+            qr.show(links[0])
+            print()
+        except ValueError:
+            if code:
+                print(settings.APP + ": the link is too long for a QR code")
 
     minutes = _minutes(item)
     tail = "the link works once"

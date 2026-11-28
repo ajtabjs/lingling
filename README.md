@@ -107,7 +107,9 @@ the next request.
 to open the same chat in a browser or the OpenCode app, run `lingling pair` in
 another terminal: the running window prints a one-time link. the link works in a
 browser or the app, expires in five minutes, and opens the chat the window has
-open.
+open. on a terminal the link comes with a QR code the OpenCode app can scan;
+`lingling pair --no-qr` prints only the link, and `--qr` adds the code even
+when the output is piped.
 
 the private server listens on this machine only, so the printed address reaches
 this machine and nothing else. `lingling pair --tailscale` puts Tailscale Serve
@@ -152,6 +154,8 @@ lingling handoff         hand off the latest chat to a fresh session
 lingling pair            print a one-time link for another device
 lingling pair --tailscale  link on your tailnet, from any network
 lingling pair --url URL  print the link through a tunnel or proxy address
+lingling pair --qr       print a QR code for the link
+lingling pair --no-qr    print only the link
 lingling update          install the newest lingling
 lingling uninstall       remove the profile and tunnel
 ```
