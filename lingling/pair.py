@@ -152,6 +152,50 @@ def _prime(sudo):
         pass
 
 
+def _try_serve(argv):
+    try:
+        proc = subprocess.Popen(
+            argv,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+    except OSError as exc:
+        return str(exc)
+
+    try:
+        out, err = proc.communicate(timeout=settings.TAILSCALE_SERVE)
+    except subprocess.TimeoutExpired:
+        # then Serve is waiting for the tailnet to turn it on
+        proc.kill()
+        out, err = proc.communicate()
+
+        return (err or out or "").strip() or "tailscale serve did not finish"
+
+    if proc.returncode == 0:
+        return ""
+
+    return (err or out or "").strip() or "tailscale serve failed"
+
+
+def _served(port):
+    binary = shutil.which(settings.TAILSCALE) or settings.TAILSCALE
+    needle = "127.0.0.1:" + str(port)
+
+    try:
+        proc = subprocess.run(
+            [binary, "serve", "status", "--json"],
+            capture_output=True,
+            text=True,
+            timeout=settings.TAILSCALE_WAIT,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+    return needle in (proc.stdout or "")
+
+
 def _serve(port):
     binary = shutil.which(settings.TAILSCALE)
 
@@ -159,36 +203,26 @@ def _serve(port):
         raise RuntimeError(settings.TAILSCALE + " is not installed")
 
     target = "http://127.0.0.1:" + str(port)
+    error = _try_serve([binary, "serve", "--bg", target])
+
+    if not error and _served(port):
+        return
+
+    if "not enabled" in error.lower():
+        raise RuntimeError(error)
+
     sudo = _sudo()
 
     if sudo:
         _prime(sudo)
+        after = _try_serve([sudo, binary, "serve", "--bg", target])
 
-    runs = [[binary, "serve", "--bg", target]]
-
-    if sudo:
-        runs.append([sudo, binary, "serve", "--bg", target])
-
-    error = ""
-
-    for argv in runs:
-        try:
-            proc = subprocess.run(
-                argv,
-                capture_output=True,
-                text=True,
-                timeout=settings.TAILSCALE_WAIT,
-            )
-        except (OSError, subprocess.SubprocessError) as exc:
-            error = str(exc)
-            continue
-
-        if proc.returncode == 0:
+        if not after and _served(port):
             return
 
-        error = (proc.stderr or proc.stdout or "").strip() or "tailscale serve failed"
+        error = error or after
 
-    raise RuntimeError(error)
+    raise RuntimeError(error or "tailscale serve did not take the port")
 
 
 def _address():

@@ -114,7 +114,8 @@ tailnet, on any network:
 lingling pair --tailscale
 ```
 
-it runs `sudo -v` first so Serve can start, and it replaces the previous mapping
+it falls back to `sudo tailscale serve` (priming `sudo -v` first) when Serve needs
+root, and it replaces the previous mapping
 on every run because the port is new each launch. for Cloudflare, a reverse
 proxy, or SSH forwarding, run the tunnel yourself and pass its address:
 
