@@ -99,6 +99,11 @@ if a wall slips past the watcher, run `lingling handoff` in another terminal:
 it asks the running window to hand off the latest chat, or the session id you
 pass.
 
+a lane that stops passing traffic is dropped too: when a model request fails
+with a transport error (`ECONNRESET`, a timeout, a refused or unreachable
+host), lingling spends that lane and moves the window to the next one before
+the next request.
+
 to open the same chat in a browser or the OpenCode app, run `lingling pair` in
 another terminal: the running window prints a one-time link. the link works in a
 browser or the app, expires in five minutes, and opens the chat the window has
@@ -115,7 +120,10 @@ lingling pair --tailscale
 ```
 
 it replaces the previous mapping on every run because the port is new each
-launch. when Serve needs root it primes `sudo -v` and retries with
+launch, and the next session re-points that mapping to its own port by
+itself, so the address keeps working after a restart. the link itself is
+one-time and must be printed again. when Serve needs root it primes `sudo -v`
+and retries with
 `sudo tailscale serve`; running `sudo tailscale set --operator=$USER` once
 avoids the prompt. the first link can fail for a few seconds while Tailscale
 issues the certificate, so try it again. for Cloudflare, a reverse proxy, or SSH

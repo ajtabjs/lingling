@@ -6,7 +6,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import profile, proof, settings, state, update
+from . import pair, profile, proof, settings, state, update
 from .pool import Pool
 from .proxy import Proxy
 from .tunnel import Tunnel
@@ -141,6 +141,13 @@ def _env(root, proxy_url):
     return env
 
 
+def _follow(folder):
+    try:
+        pair.follow(folder)
+    except Exception:
+        pass
+
+
 def _stop(proc):
     try:
         proc.terminate()
@@ -260,6 +267,11 @@ def run(folder, args, opencode):
 
         cmd = _command(opencode, args)
         proc = subprocess.Popen(cmd, env=env)
+
+        if settings.PAIR_FOLLOW > 0:
+            threading.Thread(
+                target=_follow, args=(folder,), daemon=True
+            ).start()
 
         try:
             return _wait(proc, proof_proc)

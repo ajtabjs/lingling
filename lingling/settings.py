@@ -47,6 +47,7 @@ RECOVER_NAME = _text("LINGLING_RECOVER", "recover.request")
 RESET_NAME = _text("LINGLING_RESET", "reset.request")
 PAIR_NAME = _text("LINGLING_PAIR", "pair.request")
 PAIR_RESULT = _text("LINGLING_PAIR_RESULT", "pair.result")
+PAIR_SERVE = _text("LINGLING_PAIR_SERVE", "pair-serve.json")
 FREE_LIMIT = _text("LINGLING_FREE_LIMIT", "provider.free-limit")
 TUNNEL_STATUS = _text("LINGLING_TUNNEL_STATUS", "tunnel.json")
 TUNNEL_STOP = _text("LINGLING_TUNNEL_STOP", "tunnel.stop")
@@ -95,6 +96,23 @@ FAIL_EVENTS = _tuple(
 LIMIT_MARKERS = _tuple(
     "LINGLING_LIMIT_MARKERS",
     ("free usage limit", "free-limit", "freeusagelimiterror"),
+)
+TRANSPORT_TYPES = _tuple(
+    "LINGLING_TRANSPORT_TYPES",
+    ("provider.transport",),
+)
+TRANSPORT_MARKERS = _tuple(
+    "LINGLING_TRANSPORT_MARKERS",
+    (
+        "econnreset",
+        "socket connection was closed",
+        "socket hang up",
+        "etimedout",
+        "operation timed out",
+        "econnrefused",
+        "ehostunreach",
+        "enetunreach",
+    ),
 )
 FREE_SUFFIX = _text("LINGLING_FREE_SUFFIX", "-free")
 OPENCODE = _text("LINGLING_OPENCODE", "opencode")
@@ -170,6 +188,7 @@ RESCUE_TRIES = _num("LINGLING_RESCUE_TRIES", 4, int)
 RESCUE_AUTO = _text("LINGLING_RESCUE_AUTO", "1")
 PAIR_WAIT = _num("LINGLING_PAIR_WAIT", 10.0)
 PAIR_POLL = _num("LINGLING_PAIR_POLL", 0.25)
+PAIR_FOLLOW = _num("LINGLING_PAIR_FOLLOW", 6, int)
 TAILSCALE = _tool("LINGLING_TAILSCALE", "tailscale")
 TAILSCALE_WAIT = _num("LINGLING_TAILSCALE_WAIT", 60.0)
 TAILSCALE_SERVE = _num("LINGLING_TAILSCALE_SERVE", 30.0)

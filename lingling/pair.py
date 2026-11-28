@@ -56,6 +56,29 @@ def _clear(folder):
             pass
 
 
+def _state(folder):
+    try:
+        item = json.loads(
+            (Path(folder) / settings.PAIR_SERVE).read_text(encoding="utf-8")
+        )
+    except (OSError, ValueError):
+        return {}
+
+    return item if isinstance(item, dict) else {}
+
+
+def _save(folder, host, port):
+    path = Path(folder) / settings.PAIR_SERVE
+    tmp = str(path) + settings.TMP_SUFFIX
+
+    try:
+        with open(tmp, "w", encoding="utf-8") as file:
+            json.dump({"host": str(host or ""), "port": int(port)}, file)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
 def _wait(folder, ident):
     end = time.monotonic() + settings.PAIR_WAIT
 
@@ -248,6 +271,54 @@ def _address():
     return "https://" + name
 
 
+def _follow_port(folder):
+    for _ in range(max(1, settings.PAIR_FOLLOW)):
+        ident = uuid.uuid4().hex
+
+        try:
+            _ask(folder, ident)
+        except OSError:
+            return 0
+
+        item = _wait(folder, ident)
+
+        if item is not None:
+            port = _port(item)
+
+            if port:
+                return port
+
+    return 0
+
+
+def follow(folder):
+    # then a restart keeps the tailnet address on the window it serves
+    data = _state(folder)
+
+    try:
+        old = int(data.get("port") or 0)
+    except (TypeError, ValueError):
+        return
+
+    if not old or not _served(old):
+        return
+
+    if (Path(folder) / settings.PAIR_NAME).exists():
+        return
+
+    port = _follow_port(folder)
+
+    if not port or port == old:
+        return
+
+    try:
+        _serve(port)
+    except RuntimeError:
+        return
+
+    _save(folder, str(data.get("host") or ""), port)
+
+
 def _flags(args):
     url = ""
     tailscale = False
@@ -340,6 +411,7 @@ def command(args):
         try:
             _serve(port)
             base = _address()
+            _save(folder, base, port)
         except RuntimeError as exc:
             print(settings.APP + ": could not serve the link: " + str(exc))
             return 1

@@ -15,6 +15,8 @@ DAY = settings.WATCH_DAY
 GATE = settings.WATCH_GATE
 LONG = settings.WATCH_LONG
 CEIL = settings.WATCH_MAX
+TRANSPORT_TYPES = settings.TRANSPORT_TYPES
+TRANSPORT = settings.TRANSPORT_MARKERS
 
 
 def clock(ms):
@@ -76,6 +78,25 @@ def wait_of(data):
         return 0.0
 
 
+def transport(error):
+    if not isinstance(error, dict):
+        return ""
+
+    kind = str(error.get("type") or "").strip().lower()
+    text = str(error.get("message") or "").strip()
+
+    if kind in TRANSPORT_TYPES:
+        return text or kind
+
+    low = text.lower()
+
+    for marker in TRANSPORT:
+        if marker in low:
+            return text or marker
+
+    return ""
+
+
 class Watcher:
     def __init__(self, root, lane, emit, rotate=None, spend=None,
                  count=None, served=None, switch_file=None,
@@ -99,6 +120,7 @@ class Watcher:
         self.seen = {}
         self.lanes = {}
         self.refused = {}
+        self.broken = set()
         self.pending = None
         self.soft = None
         self.until = 0.0
@@ -265,6 +287,8 @@ class Watcher:
 
         if limit and lane == self.lane:
             self._limit(mid, lane, wait, _session, str(error.get("message") or ""))
+        elif lane == self.lane:
+            self._transport(mid, lane, error)
 
         if not done or self.seen.get(mid):
             return
@@ -321,6 +345,26 @@ class Watcher:
 
         root = self._root(session) or session
         self._wall(lane, root, mid, wait, message)
+
+    def _transport(self, mid, lane, error):
+        # then a dead lane costs one request, not the whole session
+        text = transport(error)
+
+        if not text or lane != self.lane or not self.rotate:
+            return
+
+        if mid:
+            if mid in self.broken:
+                return
+            self.broken.add(mid)
+
+        if self.spend:
+            try:
+                self.spend(lane)
+            except Exception:
+                pass
+
+        self._move(lane)
 
     def _wall(self, lane, session, mid="", wait=0.0, message=""):
         if not self.recover or not session:
@@ -503,6 +547,7 @@ class Watcher:
         self.walls.clear()
         self.walled.clear()
         self.refused.clear()
+        self.broken.clear()
 
     def _hold(self, lane, wait=0.0):
         now = time.monotonic()
