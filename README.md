@@ -114,10 +114,12 @@ tailnet, on any network:
 lingling pair --tailscale
 ```
 
-it falls back to `sudo tailscale serve` (priming `sudo -v` first) when Serve needs
-root, and it replaces the previous mapping
-on every run because the port is new each launch. for Cloudflare, a reverse
-proxy, or SSH forwarding, run the tunnel yourself and pass its address:
+it replaces the previous mapping on every run because the port is new each
+launch. when Serve needs root it primes `sudo -v` and retries with
+`sudo tailscale serve`; running `sudo tailscale set --operator=$USER` once
+avoids the prompt. the first link can fail for a few seconds while Tailscale
+issues the certificate, so try it again. for Cloudflare, a reverse proxy, or SSH
+forwarding, run the tunnel yourself and pass its address:
 
 ```text
 lingling pair --url https://<tunnel-host>
