@@ -95,6 +95,13 @@ it, copies the conversation into a new `Lingling handoff` session, and opens
 that session. Set `LINGLING_RESCUE_AUTO=0` to get the old confirmation dialog
 back.
 
+a wall comes back before the chat is read, so a rejected copy is cheap -- but
+only if it is not repeated. Lingling waits out the provider's own
+`retryAfterMs` (at most `LINGLING_RESCUE_GAP` seconds, 30 by default) before it
+sends the chat again, and it leaves a turn alone while the provider is already
+retrying that turn. retrying sooner spends fresh lanes and re-sends the whole
+chat, which brings the next wall closer.
+
 if a wall slips past the watcher, run `lingling handoff` in another terminal:
 it asks the running window to hand off the latest chat, or the session id you
 pass.

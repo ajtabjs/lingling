@@ -39,6 +39,8 @@ def main():
         Path(root).joinpath(*settings.OPENCODE_DB)), str(env.get("OPENCODE_DB")))
     check("auto rescue exported", env.get("LINGLING_RESCUE_AUTO")
           == settings.RESCUE_AUTO, str(env.get("LINGLING_RESCUE_AUTO")))
+    check("rescue gap exported", env.get("LINGLING_RESCUE_GAP")
+          == str(settings.RESCUE_GAP), str(env.get("LINGLING_RESCUE_GAP")))
 
     guard = (ROOT / "lingling" / "_linux_guard.py").read_text(encoding="utf-8")
     check("guard takes an interface", "sys.argv[6]" in guard)
@@ -49,6 +51,9 @@ def main():
     tui = (ROOT / "lingling" / "plug" / "tui.ts").read_text(encoding="utf-8")
     check("plugin reads auto flag", "LINGLING_RESCUE_AUTO" in tui)
     check("plugin skips confirm", "if (autoRescue)" in tui)
+    check("plugin reads rescue gap", "LINGLING_RESCUE_GAP" in tui)
+    check("plugin holds a retried turn", "retryAt(info)" in tui)
+    check("plugin waits out a wall", "await pause(context, nextID)" in tui)
     check("auto rescue defaults on", settings.RESCUE_AUTO not in
           ("0", "false", "no", "off"), settings.RESCUE_AUTO)
 

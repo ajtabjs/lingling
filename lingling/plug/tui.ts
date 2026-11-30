@@ -27,6 +27,8 @@ const waitTime = Number(env.LINGLING_RESCUE_WAIT) * MS
 const summaryPoll = Number(env.LINGLING_RESCUE_POLL) * MS
 const summaryCheck = Number(env.LINGLING_RESCUE_CHECK) * MS
 const tries = Number(env.LINGLING_RESCUE_TRIES)
+const gapTime = (Number(env.LINGLING_RESCUE_GAP) || 30) * MS
+const retryHold = 2 * MS
 const autoRescue = !["0", "false", "no", "off", "disable", "disabled"].includes(
   (env.LINGLING_RESCUE_AUTO || "1").trim().toLowerCase(),
 )
@@ -271,6 +273,45 @@ function errorOf(value: any): string {
   return String(error?.message || error?.data?.message || error?.name || "").trim()
 }
 
+// a retried turn keeps `error` on the message and schedules the next attempt in
+// `retry`, so that error is not final yet
+function retryAt(info: any): number {
+  const retry = info?.retry
+  if (!retry || typeof retry !== "object") return 0
+
+  const at = Number(retry.at || 0)
+  return Number.isFinite(at) ? at : 0
+}
+
+// the provider tells us when the wall clears; retrying sooner only spends
+// another lane and another full transcript
+function waitOf(items: any[]): number {
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    const info = items[index]?.info || items[index] || {}
+
+    if (roleOf(info) !== "assistant") continue
+
+    const error = info.error || info.retry?.error
+    const ms = Number(error?.retryAfterMs || 0)
+    return Number.isFinite(ms) && ms > 0 ? ms : 0
+  }
+
+  return 0
+}
+
+async function pause(context: any, sessionID: string): Promise<void> {
+  let ms = 0
+
+  try {
+    ms = waitOf(await messagesOf(context, sessionID))
+  } catch {
+    ms = 0
+  }
+
+  ms = ms > 0 ? Math.min(Math.max(ms, poll), gapTime) : poll
+  await new Promise((resolve) => setTimeout(resolve, ms))
+}
+
 function isLimit(value: any): boolean {
   const text = (errorOf(value) || String(value) || show(value)).toLowerCase()
   return markers.some((marker) => text.includes(marker))
@@ -297,6 +338,9 @@ function failureOf(items: any[]): string {
 
     const error = info.error
     if (!error) return ""
+
+    const at = retryAt(info)
+    if (at && at > Date.now() - retryHold) return ""
 
     return errorOf(error) || "summary failed"
   }
@@ -773,7 +817,7 @@ export default Plugin.define({
             summary = ""
             summaryTries += 1
             toast("Summary lane hit the limit; trying a fresh address...", "info")
-            await new Promise((resolve) => setTimeout(resolve, poll))
+            await pause(context, tempID)
             await removeSession(context, tempID)
             tempID = ""
           }
@@ -797,7 +841,7 @@ export default Plugin.define({
 
             handoffTries += 1
             toast("Handoff lane hit the limit; trying a fresh address...", "info")
-            await new Promise((resolve) => setTimeout(resolve, poll))
+            await pause(context, nextID)
             await removeSession(context, nextID)
             nextID = ""
           }
