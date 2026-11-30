@@ -28,6 +28,8 @@ MIN_TIMEOUT = settings.UPDATE_MIN_TIMEOUT
 HELPER_WAIT = settings.HELPER_WAIT
 CACHE_NAME = settings.CACHE_NAME
 LOG_NAME = settings.UPDATE_LOG
+POSIX = os.name == "posix"
+SOURCE = settings.SOURCE_URL
 
 UPDATE_HELP = f"""
 {settings.APP} update -- move to the newest {settings.APP}
@@ -213,6 +215,11 @@ def _lookup(timeout: float) -> dict:
     info = {"latest": None, "min_supported": None, "notice": None,
             "url": None, "source": None}
 
+    # pypi only carries the windows build, and the manifest follows it, so the
+    # linux port takes its updates from the fork instead of a version number.
+    if POSIX:
+        return info
+
     doc = _get_json(manifest_url(), timeout)
     if isinstance(doc, dict) and doc.get("schema") == SCHEMA:
         info["latest"] = doc.get("latest") or None
@@ -242,6 +249,10 @@ def _cache_path(data_dir) -> Path:
 
 def read_cache(data_dir) -> Optional[dict]:
     """Load cache."""
+    # a cache written by the windows build would point the fork at its wheel
+    if POSIX:
+        return None
+
     try:
         doc = json.loads(_cache_path(data_dir).read_text(encoding="utf-8"))
     except Exception:
@@ -421,6 +432,19 @@ def upgrade_command() -> list:
     override = _override_cmd()
     if override:
         return override
+    if POSIX:
+        # the registry holds the windows build; the fork comes from git
+        method = install_method()
+        if method == settings.PIPX_LABEL:
+            exe = shutil.which(settings.PIPX_LABEL)
+            if exe:
+                return [exe, "install", "--force", SOURCE]
+        if method == settings.UV_LABEL:
+            exe = shutil.which(settings.UV_LABEL)
+            if exe:
+                return [exe, "tool", "install", "--force", SOURCE]
+        return [sys.executable or "python", "-m", settings.PIP, "install",
+                "--upgrade", "--no-deps", SOURCE]
     method = install_method()
     if method == settings.PIPX_LABEL:
         exe = shutil.which(settings.PIPX_LABEL)
@@ -613,6 +637,39 @@ def _report(current: str, info: dict) -> None:
     )
 
 
+def _fork_update(data, check_only: bool, now: bool, quiet: bool) -> int:
+    """Reinstall the linux port from git."""
+    current = current_version()
+    print("  installed  " + current + "  (linux port)")
+    print("  source     " + SOURCE)
+
+    if check_only:
+        print("  run `" + settings.APP + " update` to reinstall the newest fork.")
+        return 0
+
+    if now:
+        print("  installing in this process ...")
+        run_install()
+        after = installed_version()
+        if after:
+            print("  done -- " + after + " is installed. Relaunch to ride it.")
+            return 0
+        print("  the install did not take.")
+        print("  Run it from a fresh shell:\n    " + settings.APP + " update --now")
+        return 1
+
+    pid = spawn_deferred(data)
+    if pid is None:
+        print("  could not schedule the install.")
+        print("  Run it yourself:\n    " + " ".join(upgrade_command()))
+        return 1
+    print("  scheduled -- the fork reinstalls when this " + settings.APP
+          + f" exits (helper pid {pid}).")
+    if not quiet:
+        print("  progress: " + str(Path(data) / LOG_NAME))
+    return 0
+
+
 def update_command(rest: Sequence[str]) -> int:
     """Update flow."""
     from . import data_dir as _data_dir
@@ -628,6 +685,10 @@ def update_command(rest: Sequence[str]) -> int:
 
     data = _data_dir()
     current = current_version()
+
+    if POSIX:
+        return _fork_update(data, check_only, now, quiet)
+
     info = check(data, force=True)
     _report(current, info)
 

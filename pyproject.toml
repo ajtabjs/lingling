@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lingling"
-version = "2.2.0+linux.1"
+version = "2.2.0+linux.2"
 description = "OpenCode over local Route64 WireGuard tunnels (Linux port)."
 readme = "README.md"
 requires-python = ">=3.11"

@@ -31,6 +31,13 @@ def _tuple(name, default):
 APP = _text("LINGLING_APP", "lingling")
 NAME = _text("LINGLING_NAME", APP.title())
 DATA_SUFFIX = _text("LINGLING_DATA_SUFFIX", "-data")
+DATA_HOME = _text(
+    "LINGLING_DATA_HOME",
+    os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share"),
+)
+SOURCE_URL = _text(
+    "LINGLING_SOURCE_URL", "git+https://github.com/ajtabjs/lingling.git"
+)
 NETWORK = _text("LINGLING_NETWORK", "Route64")
 PACKAGE = _text("LINGLING_PACKAGE", APP)
 SERVICE_PREFIX = _text("LINGLING_SERVICE_PREFIX", "WireGuardTunnel$")

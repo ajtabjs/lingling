@@ -41,6 +41,12 @@ Use `pip install --user -e .` while developing the port. The published
 `pip install lingling` package is the Windows build and does not include the
 Linux guard.
 
+the profile is saved once and reused on every launch: on Windows it lives in
+`%TEMP%\lingling-data`, on Linux in `$XDG_DATA_HOME/lingling`
+(`~/.local/share/lingling`), which survives reboots. a profile left in the old
+temp folder is carried over on the first run. `lingling update` reinstalls from
+this repository, since the registry build is Windows-only.
+
 first launch runs setup.
 
 ## Setup
@@ -145,8 +151,8 @@ lingling pair --url https://<tunnel-host>
 there is no built-in public address: lingling runs OpenCode standalone, and
 `opencode pair --remote` pairs the background service, not this window.
 
-the proof log sits in the data folder -- `%TEMP%\lingling-data\route.log`
-by default.
+the proof log sits in the data folder -- `%TEMP%\lingling-data\route.log` on
+Windows, `~/.local/share/lingling/route.log` on Linux.
 
 every path, name, timing, and color can be overridden with a `LINGLING_*`
 environment variable; defaults live in `lingling/settings.py`.
