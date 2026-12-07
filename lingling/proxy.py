@@ -3,7 +3,7 @@ import socket
 import threading
 import time
 
-from . import settings
+from . import lanes, settings
 
 
 def cut(sock):
@@ -132,7 +132,7 @@ class Proxy:
                 remote.close()
                 return
 
-            family = "ipv6" if remote.family == socket.AF_INET6 else "ipv4"
+            family = lanes.note(lane, remote)
             self._note("open", lane, host, port, note=family)
             opened = True
             client.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
@@ -158,34 +158,8 @@ class Proxy:
                 self._note("close", lane, host, port, ms(started))
 
     def _connect(self, host, port, lane):
-        # then addresses
-        infos = socket.getaddrinfo(
-            host,
-            port,
-            socket.AF_UNSPEC,
-            socket.SOCK_STREAM,
-        )
-        fault = None
-
-        for family, kind, proto, _, addr in infos:
-            # then v6
-            if family != socket.AF_INET6:
-                continue
-
-            sock = socket.socket(family, kind, proto)
-
-            try:
-                sock.bind((lane, 0))
-                sock.connect(addr)
-                return sock
-            except OSError as exc:
-                fault = exc
-                sock.close()
-
-        if fault:
-            raise fault
-
-        raise OSError("no ipv6 address")
+        # lanes pick the backend: local tunnel address or a relay circuit
+        return lanes.connect(lane, host, port)
 
     def _pipe(self, left, right):
         # then relay

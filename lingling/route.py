@@ -6,8 +6,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import pair, profile, proof, settings, state, update
-from .pool import Pool
+from . import lanes, pair, profile, proof, settings, state, update
 from .proxy import Proxy
 from .tunnel import Tunnel
 from .watch import Watcher
@@ -177,7 +176,7 @@ def run(folder, args, opencode):
         print(settings.APP + ": no setup profile -- run: " + settings.APP + " setup")
         return 1
 
-    pool = Pool(data["prefix"])
+    pool = lanes.LanePool(data["prefix"])
     lane = _lane(folder, pool)
     saved = state.load(folder)
     root = Path(folder) / settings.UI_DIR
@@ -191,6 +190,7 @@ def run(folder, args, opencode):
 
     try:
         tunnel.start()
+        lanes.ensure()
         proxy = Proxy(lane, emit)
         proxy.start()
 

@@ -178,12 +178,13 @@ def _reject_hooks(text):
 
 def install(folder, config):
     if POSIX:
-        for tool in (settings.WG_QUICK, settings.IP, settings.SUDO):
-            if not shutil.which(tool):
-                raise RuntimeError(
-                    "missing " + tool
-                    + " -- install wireguard-tools, iproute2 and sudo"
-                )
+        if not settings.NOROOT:
+            for tool in (settings.WG_QUICK, settings.IP, settings.SUDO):
+                if not shutil.which(tool):
+                    raise RuntimeError(
+                        "missing " + tool
+                        + " -- install wireguard-tools, iproute2 and sudo"
+                    )
 
         _reject_hooks(Path(config).read_text(encoding="ascii"))
         return settings.INTERFACE
@@ -423,6 +424,21 @@ class Tunnel:
         if proc.returncode != 0:
             raise RuntimeError(text or "tunnel needs admin")
 
+    def _spawn_guard(self, args):
+        """Start the guard without elevation when no root path exists."""
+        if not settings.NOROOT:
+            return self._spawn_posix(args)
+
+        try:
+            return subprocess.Popen(
+                args,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            ), None
+        except OSError as exc:
+            raise RuntimeError("could not start the guard: " + str(exc)) from exc
+
     def _spawn_posix(self, args):
         """Start the root guard, obtaining a password when needed.
 
@@ -511,6 +527,7 @@ class Tunnel:
                 encoding="ascii"
             ),
             "lanes": rows,
+            "noroot": settings.NOROOT,
         }
 
         fd = os.open(payload, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
@@ -528,7 +545,7 @@ class Tunnel:
             settings.INTERFACE,
         ]
 
-        proc, stdin = self._spawn_posix(args)
+        proc, stdin = self._spawn_guard(args)
 
         deadline = time.time() + settings.WG_READY
 

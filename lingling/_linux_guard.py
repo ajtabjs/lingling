@@ -124,6 +124,34 @@ def main():
 
         text = clean(payload["config"])
         rows = [str(ipaddress.IPv6Address(row)) for row in payload["lanes"]]
+
+        if payload.get("noroot"):
+            # No root: there is no interface to build and no /128 to add.
+            # Report ready so the proxy can run against the native stack.
+            try:
+                with open(log_path, "a", encoding="utf-8") as file:
+                    file.write(
+                        "no-root: skipped wireguard, " + str(len(rows))
+                        + " lane(s) unused\n"
+                    )
+            except OSError:
+                pass
+
+            write_status(status, "ready")
+            while not stopping and not os.path.exists(stop_file):
+                if parent is not None:
+                    if select.select([parent], [], [], POLL)[0]:
+                        break
+                else:
+                    try:
+                        os.kill(int(sys.argv[1]), 0)
+                    except OSError:
+                        break
+                    time.sleep(POLL)
+
+            write_status(status, "stopped")
+            return 0
+
         wg = shutil.which("wg-quick", path=SYSTEM_PATH) or ""
         ip = shutil.which("ip", path=SYSTEM_PATH) or ""
         if not wg or not ip:
