@@ -3,8 +3,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from . import data_dir, profile, settings, state, tunnel
-from .pool import Pool
+from . import data_dir, lanes, profile, settings, state, tunnel
 
 
 def _c(text, code=""):
@@ -159,7 +158,7 @@ def run(folder, args=None):
         return False
 
     print("Rotating prefix " + prefix)
-    print("Lanes           " + str(len(Pool(prefix).lanes)))
+    print("Lanes           " + str(len(lanes.LanePool(prefix).lanes)))
 
     if not _confirm(args):
         print("Nothing was changed.")
