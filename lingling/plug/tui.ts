@@ -776,7 +776,9 @@ export default Plugin.define({
           }
 
           return
-        } catch {
+        } catch (failure) {
+          if (isLimit(failure)) throw failure
+
           toast("Full context handoff failed; summarizing as a backup...", "info")
           await removeSession(context, nextID)
           nextID = ""
@@ -787,65 +789,34 @@ export default Plugin.define({
 
         toast("Summarizing with " + summaryModel.id + "...", "info")
 
-        let summary = ""
-        let summaryTries = 0
+        tempID = await createSession(context, name + " summary", summaryModel)
+        own.add(tempID)
 
-        while (!summary) {
-          tempID = await createSession(context, name + " summary", summaryModel)
-          own.add(tempID)
+        await promptWithWatch(
+          context,
+          tempID,
+          summaryPrompt(transcript, error),
+          waitTime,
+        )
 
-          try {
-            await promptWithWatch(
-              context,
-              tempID,
-              summaryPrompt(transcript, error),
-              waitTime,
-            )
+        let summary = await waitForSummary(context, tempID)
 
-            summary = await waitForSummary(context, tempID)
-
-            if (!hasSummary(summary)) {
-              await promptWithWatch(context, tempID, NUDGE, waitTime)
-              summary = await waitForSummary(context, tempID)
-            }
-
-            if (!summary) throw new Error("empty summary")
-            if (!hasSummary(summary)) throw new Error("summary format")
-          } catch (err) {
-            if (!isLimit(err) || summaryTries + 1 >= tries) throw err
-
-            summary = ""
-            summaryTries += 1
-            toast("Summary lane hit the limit; trying a fresh address...", "info")
-            await pause(context, tempID)
-            await removeSession(context, tempID)
-            tempID = ""
-          }
+        if (!hasSummary(summary)) {
+          await promptWithWatch(context, tempID, NUDGE, waitTime)
+          summary = await waitForSummary(context, tempID)
         }
+
+        if (!summary) throw new Error("empty summary")
+        if (!hasSummary(summary)) throw new Error("summary format")
 
         summary = withError(summary, error)
 
         await removeSession(context, tempID)
         tempID = ""
 
-        let handoffTries = 0
-
-        while (true) {
-          nextID = await createSession(context, name + " handoff", model)
-
-          try {
-            await promptWithWatch(context, nextID, summary, waitTime)
-            break
-          } catch (err) {
-            if (!isLimit(err) || handoffTries + 1 >= tries) throw err
-
-            handoffTries += 1
-            toast("Handoff lane hit the limit; trying a fresh address...", "info")
-            await pause(context, nextID)
-            await removeSession(context, nextID)
-            nextID = ""
-          }
-        }
+        nextID = await createSession(context, name + " handoff", model)
+        own.add(nextID)
+        await promptWithWatch(context, nextID, summary, waitTime)
 
         toast("New session ready", "success")
 

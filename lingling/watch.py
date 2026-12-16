@@ -125,6 +125,7 @@ class Watcher:
         self.soft = None
         self.until = 0.0
         self.gates = 0
+        self.wall_run = 0
         self.history = [(int(time.time() * settings.MS_SECOND), lane)]
         self.since = 0
         self.updated = 0
@@ -392,6 +393,16 @@ class Watcher:
             except Exception:
                 pass
 
+        self.wall_run += 1
+
+        # when a fresh lane walls again before any request lands, the limit
+        # follows the account or request, not the address -- rotating only
+        # burns lanes and triggers another rescue session for every wall
+        if self.wall_run >= settings.WATCH_WALL_RUN:
+            self.emit("wall", lane=lane, note=message)
+            self._hold(lane, wait or reset())
+            return
+
         fresh = self._fresh(lane)
 
         if not fresh:
@@ -542,6 +553,7 @@ class Watcher:
         self.pending = None
         self.until = 0.0
         self.gates = 0
+        self.wall_run = 0
         self.served.clear()
         self.tokens.clear()
         self.walls.clear()
@@ -687,3 +699,4 @@ class Watcher:
 
         if lane == self.lane:
             self.gates = 0
+            self.wall_run = 0
