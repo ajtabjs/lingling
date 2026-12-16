@@ -29,6 +29,7 @@ const summaryCheck = Number(env.LINGLING_RESCUE_CHECK) * MS
 const tries = Number(env.LINGLING_RESCUE_TRIES)
 const gapTime = (Number(env.LINGLING_RESCUE_GAP) || 30) * MS
 const retryHold = 2 * MS
+const maxChars = Number(env.LINGLING_RESCUE_MAX_CHARS) || 60000
 const autoRescue = !["0", "false", "no", "off", "disable", "disabled"].includes(
   (env.LINGLING_RESCUE_AUTO || "1").trim().toLowerCase(),
 )
@@ -662,18 +663,25 @@ function withError(summary: string, error: string): string {
   return summary.slice(0, end + 1) + line + "\n" + summary.slice(end + 1)
 }
 
+function cappedTranscript(transcript: string): string {
+  if (!maxChars || transcript.length <= maxChars) return transcript
+
+  return "[earlier transcript trimmed to fit the free allowance]\n"
+    + transcript.slice(transcript.length - maxChars)
+}
+
 function summaryPrompt(transcript: string, error: string): string {
   const body = error && !transcript.includes(error)
     ? transcript + "\n\n### error\n" + error
     : transcript
 
-  return "Conversation:\n" + body + "\n\n" + SUMMARY_PROMPT
+  return "Conversation:\n" + cappedTranscript(body) + "\n\n" + SUMMARY_PROMPT
 }
 
 function handoffPrompt(transcript: string): string {
   return "Continue this conversation in this new session. "
     + "Do not summarize it or start over. Here is the current context:\n\n"
-    + transcript
+    + cappedTranscript(transcript)
     + "\n\nContinue from the latest user request."
 }
 

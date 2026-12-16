@@ -61,6 +61,22 @@ def size_of(data):
         return 0
 
 
+def spent_of(data):
+    tokens = data.get("tokens") or {}
+
+    if not isinstance(tokens, dict):
+        return 0
+
+    try:
+        return (
+            int(tokens.get("input") or 0)
+            + int(tokens.get("output") or 0)
+            + int(tokens.get("reasoning") or 0)
+        )
+    except (TypeError, ValueError):
+        return 0
+
+
 def wait_of(data):
     error = data.get("error") or {}
     wait = error.get("retryAfterMs") if isinstance(error, dict) else 0
@@ -126,6 +142,8 @@ class Watcher:
         self.until = 0.0
         self.gates = 0
         self.wall_run = 0
+        self.lane_tokens = 0
+        self.active = {}
         self.history = [(int(time.time() * settings.MS_SECOND), lane)]
         self.since = 0
         self.updated = 0
@@ -291,7 +309,13 @@ class Watcher:
         elif lane == self.lane:
             self._transport(mid, lane, error)
 
-        if not done or self.seen.get(mid):
+        if not done:
+            self.active.setdefault(mid, time.monotonic())
+            return
+
+        self.active.pop(mid, None)
+
+        if self.seen.get(mid):
             return
 
         if not paused:
@@ -302,11 +326,17 @@ class Watcher:
                 ms=max(0, int(done - start)),
                 model=name,
             )
-            self._done(lane, finish, _session, size_of(data))
+            self._done(
+                lane,
+                finish,
+                _session,
+                size_of(data),
+                spent_of(data),
+            )
 
         self.seen[mid] = True
 
-    def _done(self, lane, finish, session="", size=0):
+    def _done(self, lane, finish, session="", size=0, spent=0):
         if finish == "error":
             return
 
@@ -319,6 +349,15 @@ class Watcher:
             self.count(lane)
 
         self._clear(lane)
+
+        if lane == self.lane:
+            self.lane_tokens += spent
+
+            # cached reads are cheap; uncached input and output burn the
+            # lane's free allowance, so move before the next request hits it
+            if self.lane_tokens >= settings.WATCH_TOKENS and self.soft is None:
+                self.soft = (lane, time.monotonic())
+                return
 
         if self.served[lane] >= DAY:
             if self.spend:
@@ -387,18 +426,17 @@ class Watcher:
         if mid:
             self.walled.add(mid)
 
-        if self.spend:
-            try:
-                self.spend(lane)
-            except Exception:
-                pass
-
         self.wall_run += 1
 
         # when a fresh lane walls again before any request lands, the limit
         # follows the account or request, not the address -- rotating only
         # burns lanes and triggers another rescue session for every wall
         if self.wall_run >= settings.WATCH_WALL_RUN:
+            if self.spend:
+                try:
+                    self.spend(lane)
+                except Exception:
+                    pass
             self.emit("wall", lane=lane, note=message)
             self._hold(lane, wait or reset())
             return
@@ -406,6 +444,11 @@ class Watcher:
         fresh = self._fresh(lane)
 
         if not fresh:
+            if self.spend:
+                try:
+                    self.spend(lane)
+                except Exception:
+                    pass
             self._hold(lane, wait or reset())
             return
 
@@ -499,6 +542,7 @@ class Watcher:
             return ""
 
         self.lane = next_lane
+        self.lane_tokens = 0
         self.history.append((int(time.time() * settings.MS_SECOND), next_lane))
         return next_lane
 
@@ -554,6 +598,8 @@ class Watcher:
         self.until = 0.0
         self.gates = 0
         self.wall_run = 0
+        self.lane_tokens = 0
+        self.active.clear()
         self.served.clear()
         self.tokens.clear()
         self.walls.clear()
@@ -648,10 +694,18 @@ class Watcher:
             self.gates = 0
             return
 
+        for mid, at in list(self.active.items()):
+            if now - at > settings.WATCH_GATE:
+                self.active.pop(mid, None)
+
         if self.soft:
             lane, due = self.soft
 
             if now < due:
+                return
+
+            # let sibling requests finish before cutting the lane over
+            if self.active:
                 return
 
             self.soft = None
@@ -687,6 +741,7 @@ class Watcher:
             return
 
         self.lane = next_lane
+        self.lane_tokens = 0
         self.history.append((int(time.time() * settings.MS_SECOND), next_lane))
 
     def _clear(self, lane):
