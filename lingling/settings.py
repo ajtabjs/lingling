@@ -87,7 +87,15 @@ OPENCODE_DB = _tuple("LINGLING_OPENCODE_DB", ("data", "opencode", "opencode.db")
 OPENCODE_CONFIG_HOME = _tuple("LINGLING_OPENCODE_CONFIG", ("config", "opencode"))
 PLUGIN_DIR = _tuple("LINGLING_PLUGIN_DIR", ("plugins", "lingling"))
 TOAST_MS = _num("LINGLING_TOAST", 8000, int)
-OPENCODE_CONFIG_CONTENT = _text("LINGLING_OPENCODE_CONFIG_CONTENT", "{}")
+OPENCODE_VARIANT = _text("LINGLING_VARIANT", "low")
+OPENCODE_CHUNK_TIMEOUT = _num("LINGLING_CHUNK_TIMEOUT", 90000, int)
+OPENCODE_CONFIG_CONTENT = _text(
+    "LINGLING_OPENCODE_CONFIG_CONTENT",
+    '{"model":"opencode/deepseek-v4.1-flash-free#' + OPENCODE_VARIANT
+    + '","providers":{"opencode":{"settings":{"chunkTimeout":'
+    + str(OPENCODE_CHUNK_TIMEOUT) + ',"headerTimeout":'
+    + str(OPENCODE_CHUNK_TIMEOUT) + '}}}}',
+)
 OPENCODE_STANDALONE = _text("LINGLING_OPENCODE_STANDALONE", "--standalone")
 OPENCODE_DROP = _tuple(
     "LINGLING_OPENCODE_DROP",

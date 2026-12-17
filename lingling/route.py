@@ -123,6 +123,7 @@ def _env(root, proxy_url):
         "LINGLING_RESCUE_AUTO": settings.RESCUE_AUTO,
         "LINGLING_RESCUE_MAX_CHARS": str(settings.RESCUE_MAX_CHARS),
         "LINGLING_TOKENS_K": str(settings.TOKENS_K),
+        "LINGLING_VARIANT": settings.OPENCODE_VARIANT,
         "LINGLING_CLAIMED_SUFFIX": settings.CLAIMED_SUFFIX,
         "LINGLING_FAIL_EVENTS": ",".join(settings.FAIL_EVENTS),
         "LINGLING_LIMIT_MARKERS": ",".join(settings.LIMIT_MARKERS),

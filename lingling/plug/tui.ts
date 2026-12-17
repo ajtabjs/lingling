@@ -36,6 +36,7 @@ const autoRescue = !["0", "false", "no", "off", "disable", "disabled"].includes(
 const thousand = Number(env.LINGLING_TOKENS_K)
 const claimed = env.LINGLING_CLAIMED_SUFFIX || ""
 const freeSuffix = env.LINGLING_FREE_SUFFIX || ""
+const preferVariant = (env.LINGLING_VARIANT ?? "low").trim()
 const rescueID = env.LINGLING_PLUGIN_RESCUE || "lingling.rescue"
 const markers = (env.LINGLING_LIMIT_MARKERS || "")
   .split(",")
@@ -433,17 +434,77 @@ function providerOf(item: any): string {
   return String(item?.providerID || item?.provider?.id || "")
 }
 
+function variantIDs(item: any): string[] {
+  const raw = item?.variants
+
+  if (!Array.isArray(raw)) return []
+
+  return raw.map((entry: any) => {
+    return typeof entry === "string" ? entry : String(entry?.id || "")
+  }).filter(Boolean)
+}
+
 function modelOf(item: any): Model {
   const model: Model = {
     providerID: providerOf(item),
     id: String(item?.id || item?.modelID || ""),
   }
 
-  if (typeof item?.variant === "string" && item.variant) {
+  if (preferVariant && isFree({ id: model.id })
+    && variantIDs(item).includes(preferVariant)) {
+    model.variant = preferVariant
+  } else if (typeof item?.variant === "string" && item.variant) {
     model.variant = item.variant
   }
 
   return model
+}
+
+function normalizeModel(context: any, model?: Model): Model | undefined {
+  if (!model || !preferVariant || !isFree({ id: model.id })) return model
+
+  let models: any[] = []
+  const cache = context.data?.location?.model
+
+  if (cache?.list) {
+    try {
+      models = cache.list(locationOf(context)) || []
+    } catch {
+      models = []
+    }
+  }
+
+  const found = models.find((item: any) => {
+    return String(item?.id || item?.modelID || "") === model.id
+      && providerOf(item) === model.providerID
+  })
+
+  if (variantIDs(found).includes(preferVariant)) {
+    return { ...model, variant: preferVariant }
+  }
+
+  return model
+}
+
+function clampVariant(context: any): void {
+  if (!preferVariant) return
+
+  try {
+    const current = context.ui?.model?.current?.()
+    const id = String(current?.modelID || current?.id || "")
+
+    if (!id || !isFree({ id })) return
+
+    const control = context.ui?.model?.variant
+    const list = Array.isArray(control?.list?.()) ? control.list().map(String) : []
+
+    if (!list.includes(preferVariant)) return
+    if (String(current?.variant || "") === preferVariant) return
+
+    control.set(preferVariant)
+  } catch {
+    // then keep
+  }
 }
 
 function chosenModel(context: any): Model | undefined {
@@ -699,6 +760,8 @@ export default Plugin.define({
       draft.lastSeenAt = Date.now()
     })
 
+    clampVariant(context)
+
     const own = new Set<string>()
     let busy = false
 
@@ -717,6 +780,7 @@ export default Plugin.define({
 
     const timer = setInterval(async () => {
       await servePair(context)
+      clampVariant(context)
 
       if (busy) return
 
@@ -762,7 +826,7 @@ export default Plugin.define({
           if (!go) return
         }
 
-        const model = userModel || lastModel(list)
+        const model = normalizeModel(context, userModel || lastModel(list))
 
         nextID = await createSession(context, name + " handoff", model)
         own.add(nextID)
