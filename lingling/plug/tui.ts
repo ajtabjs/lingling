@@ -780,7 +780,6 @@ export default Plugin.define({
 
     const timer = setInterval(async () => {
       await servePair(context)
-      clampVariant(context)
 
       if (busy) return
 
